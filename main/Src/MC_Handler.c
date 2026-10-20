@@ -65,6 +65,13 @@ void System_StrWifi_Handler(MC_Packet_Format_t *pkt)
 //MC_CMD_WS2812_SET_NUM 0x01 0x00
 void WS2812_Set_Handler(MC_Packet_Format_t *pkt)
 {
+    /*数据长度检查*/
+    if(pkt->length < 1)
+    {
+        ESP_LOGE(TAG,"WS2812 num packet length error:%d",pkt->length);
+        return;
+    }
+
     ESP_LOGI(TAG, "WS2812 Set Command Received");
     MC_Task_WS2812_Init(pkt->data[0]);
     //在这里添加设置WS2812灯带的代码

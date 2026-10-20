@@ -29,37 +29,84 @@ static const char *TAG = "MC_Task";
 /*-------------WS2812----------------*/
 /* 0x01 0x00 WS2812灯珠数量设置+初始化*/
 
-static led_strip_handle_t led_strip; // LED 灯带句柄
+static led_strip_handle_t led_strip = NULL; // LED 灯带句柄
+static uint16_t led_strip_num = 0;          // 当前已配置的灯珠数量
+
 void MC_Task_WS2812_Init(uint8_t num)
 {
+    if(num == 0)
+    {
+        ESP_LOGE(TAG, "WS2812 Init: invalid led num=%d", num);
+        return;
+    }
+
+    // 重复配置前先释放旧设备，避免 RMT 通道/内存泄漏
+    if(led_strip != NULL)
+    {
+        led_strip_del(led_strip);
+        led_strip = NULL;
+    }
 
     // LED 灯带通用配置
     led_strip_config_t strip_config = {
         .strip_gpio_num = BLINK_GPIO,                                // 设置 GPIO 引脚
         .max_leds = num,                                               // 设置 LED 数量
-        .color_component_format = LED_STRIP_COLOR_COMPONENT_FMT_RGB, // 设置颜色格式
+        // WS2812 芯片物理通道顺序为 GRB，不能用 RGB，否则红绿互换
+        .color_component_format = LED_STRIP_COLOR_COMPONENT_FMT_GRB,
     };
 
     // RMT 后端特定配置
     led_strip_rmt_config_t rmt_config = {
         .resolution_hz = 10 * 1000 * 1000, // RMT 分辨率，10MHz
-        .flags.with_dma = false,           // 禁用 DMA
+        .flags.with_dma = true,            // 启用 DMA（S3 上避免 BLE/WiFi 中断抢占导致灯带信号错帧）
     };
 
     // 创建 LED 灯带对象
-    ESP_ERROR_CHECK(led_strip_new_rmt_device(&strip_config, &rmt_config, &led_strip));
+    esp_err_t ret = led_strip_new_rmt_device(&strip_config, &rmt_config, &led_strip);
+    if(ret != ESP_OK)
+    {
+        ESP_LOGE(TAG, "WS2812 Init failed: %s", esp_err_to_name(ret));
+        led_strip = NULL;
+        return;
+    }
 
+    led_strip_num = num;
     led_strip_clear(led_strip); // 初始状态下清空灯带
+    ESP_LOGI(TAG, "WS2812 Init ok, num=%d", num);
 }
 
 
 /* 0x01 0x01 WS2812灯珠RGB值设置 */
 void MC_Task_WS2812_SetRGB(uint8_t index, uint8_t r, uint8_t g, uint8_t b)
 {
-    // 设置第一个 LED 的颜色
-    ESP_ERROR_CHECK(led_strip_set_pixel(led_strip, index, r, g, b));
+    // 未初始化：提示先发 SET_NUM，不要让设备崩溃
+    if(led_strip == NULL)
+    {
+        ESP_LOGE(TAG, "WS2812 not initialized, send SET_NUM(0x01 0x00) first");
+        return;
+    }
+    // 索引越界：只报错返回，不复位
+    if(index >= led_strip_num)
+    {
+        ESP_LOGE(TAG, "WS2812 index %d out of range (0~%d)",
+                 index, led_strip_num - 1);
+        return;
+    }
+
+    esp_err_t ret = led_strip_set_pixel(led_strip, index, r, g, b);
+    if(ret != ESP_OK)
+    {
+        ESP_LOGE(TAG, "WS2812 set pixel[%d] failed: %s",
+                 index, esp_err_to_name(ret));
+        return;
+    }
+
     // 刷新 LED 灯带以显示更改
-    ESP_ERROR_CHECK(led_strip_refresh(led_strip));
+    ret = led_strip_refresh(led_strip);
+    if(ret != ESP_OK)
+    {
+        ESP_LOGE(TAG, "WS2812 refresh failed: %s", esp_err_to_name(ret));
+    }
 }
 
 
