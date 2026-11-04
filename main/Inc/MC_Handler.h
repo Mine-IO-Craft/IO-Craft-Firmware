@@ -11,8 +11,8 @@ extern "C" {
 void System_Version_Handler(MC_Packet_Format_t *pkt);
 void System_Reset_Handler(MC_Packet_Format_t *pkt);
 void System_Default_Handler(MC_Packet_Format_t *pkt);
-void System_StrBle_Handler(MC_Packet_Format_t *pkt);
-void System_StrWifi_Handler(MC_Packet_Format_t *pkt);
+void System_WiFiOn_Handler(MC_Packet_Format_t *pkt);
+void System_WiFiOff_Handler(MC_Packet_Format_t *pkt);
 
 
 void WS2812_Set_Handler(MC_Packet_Format_t *pkt);

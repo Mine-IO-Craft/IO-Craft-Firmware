@@ -2,6 +2,8 @@
 #define __MC_WIFI_H__
 
 #include <stdint.h>
+#include <stdbool.h>
+#include "esp_err.h"
 
 
 
@@ -17,6 +19,8 @@ extern MC_Wifi_Config_t wifi_config;
 extern bool wifi_connected;
 
 void MC_Wifi_Init(void);
+esp_err_t MC_Wifi_Enable(void);
+esp_err_t MC_Wifi_Disable(void);
 
 void wifi_save_config(
         const char *ssid,

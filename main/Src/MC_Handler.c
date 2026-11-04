@@ -47,16 +47,20 @@ void System_Default_Handler(MC_Packet_Format_t *pkt)
     //例如: system_default();
 }
 
-//MC_CMD_SYSTEM_STRBLE 0x00 0x03 开启蓝牙 !!开启蓝牙会导致wifi关闭
-void System_StrBle_Handler(MC_Packet_Format_t *pkt)
+//MC_CMD_SYSTEM_WIFI_ON 0x00 0x03 开启wifi
+void System_WiFiOn_Handler(MC_Packet_Format_t *pkt)
 {
-
+    (void)pkt;
+    ESP_LOGI(TAG, "WiFi On Command Received");
+    MC_Task_WiFi_On();
 }
 
-//MC_CMD_SYSTEM_STRWIFI 0x00 0x04 开启wifi !!开启wifi会导致蓝牙关闭
-void System_StrWifi_Handler(MC_Packet_Format_t *pkt)
+//MC_CMD_SYSTEM_WIFI_OFF 0x00 0x04 关闭wifi
+void System_WiFiOff_Handler(MC_Packet_Format_t *pkt)
 {
-
+    (void)pkt;
+    ESP_LOGI(TAG, "WiFi Off Command Received");
+    MC_Task_WiFi_Off();
 }
 
 /*--------------------------------------------------*/

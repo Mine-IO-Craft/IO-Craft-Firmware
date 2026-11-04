@@ -12,8 +12,9 @@
   - TX 特征 `0xFFF2`（读取 / 通知，发送数据）
   - 广播设备名：`Orange_Ble`
 - **UART**：UART1，115200 8N1，TX=GPIO17，RX=GPIO18（RX 内部上拉），接收协议数据包
-- **WiFi STA**：启动时从 NVS 读取已保存的 SSID / 密码并自动连接
-- **AP 配网**：无已保存配置时进入 AP 模式
+- **WiFi 开关**：`0x00 0x03` 开启、`0x00 0x04` 关闭；开关状态保存到 NVS，首次启动默认关闭
+- **WiFi STA**：WiFi 开启时从 NVS 读取已保存的 SSID / 密码并连接
+- **AP 配网**：WiFi 开启且无已保存配置时进入 AP 模式
   - SSID：`Orange-AP`，密码：`12345678`
   - 内置 Web 配网页面（默认网关 `192.168.4.1`），`POST /wifi` 提交 `ssid` / `password`，连接成功（Got IP）后保存到 NVS
 - **UDP 发现**：监听 UDP 8888，收到 `MC_DISCOVER` 后回复 `MC_DEVICE|<设备IP>|<TCP端口>`
@@ -55,7 +56,7 @@ idf.py -p <PORT> flash monitor
 
 | 模块 | 命令 | 说明 |
 | --- | --- | --- |
-| 0x00 系统 | 0x00 VERSION / 0x01 RESET / 0x02 DEFAULT / 0x03 STRBLE / 0x04 STRWIFI | 版本查询 / 复位 / 恢复出厂（后三项为预留接口） |
+| 0x00 系统 | 0x00 VERSION / 0x01 RESET / 0x02 DEFAULT / 0x03 WIFI_ON / 0x04 WIFI_OFF | 版本查询 / 复位 / 恢复出厂 / 开启 WiFi / 关闭 WiFi（WiFi 开关状态掉电保存） |
 | 0x01 WS2812 | 0x00 SET_NUM（data[0]=灯珠数量） | 初始化灯带 |
 | 0x01 WS2812 | 0x01 SET_RGB（index, R, G, B 共 4 字节） | 设置单灯颜色 |
 | 0x02 MC 数据 | 0x00 HEALTH / 0x01 FOOD / 0x02 SATURATION / 0x03 COORDINATE / 0x05 LEVEL / 0x06 DIFFICULTY / 0x07 TIME / 0x08 WEATHER / 0x09 SPEED / 0x0A DAY / 0x0B EXP | 游戏数据上报（当前实现为打印日志） |

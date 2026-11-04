@@ -33,8 +33,8 @@ void MC_Handler_Init(void)
     mc_register_handler(MC_MODULE_SYSTEM,   MC_CMD_SYSTEM_VERSION,    System_Version_Handler);
     mc_register_handler(MC_MODULE_SYSTEM,   MC_CMD_SYSTEM_RESET,      System_Reset_Handler);
     mc_register_handler(MC_MODULE_SYSTEM,   MC_CMD_SYSTEM_DEFAULT,    System_Default_Handler);
-    mc_register_handler(MC_MODULE_SYSTEM,   MC_CMD_SYSTEM_STRBLE,     System_StrBle_Handler);
-    mc_register_handler(MC_MODULE_SYSTEM,   MC_CMD_SYSTEM_STRWIFI,    System_StrWifi_Handler);
+    mc_register_handler(MC_MODULE_SYSTEM,   MC_CMD_SYSTEM_WIFI_ON,    System_WiFiOn_Handler);
+    mc_register_handler(MC_MODULE_SYSTEM,   MC_CMD_SYSTEM_WIFI_OFF,   System_WiFiOff_Handler);
 
     mc_register_handler(MC_MODULE_WS2812,   MC_CMD_WS2812_SET_NUM,    WS2812_Set_Handler);
     mc_register_handler(MC_MODULE_WS2812,   MC_CMD_WS2812_SET_RGB,    WS2812_RGB_Handler);

@@ -4,6 +4,8 @@
 #define BLINK_GPIO 48 // LED 连接的 GPIO 引脚
 
 //包含用于修改系统信息
+void MC_Task_WiFi_On(void);
+void MC_Task_WiFi_Off(void);
 
 //包含修改WS2812灯带的模块
 void MC_Task_WS2812_Init(uint8_t num);

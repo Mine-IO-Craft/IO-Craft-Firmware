@@ -8,6 +8,7 @@
 #include "MC_Init.h"
 #include "MC_Task.h"
 #include "MC_Protocol.h"
+#include "MC_Wifi.h"
 
 static const char *TAG = "MC_Task";
 /*屎山代码警告*/
@@ -20,6 +21,31 @@ static const char *TAG = "MC_Task";
 /*-------------SYSTEM----------------*/
 /*-------------SYSTEM----------------*/
 
+/* 0x00 0x03 开启WiFi，状态保存到NVS */
+void MC_Task_WiFi_On(void)
+{
+    esp_err_t ret = MC_Wifi_Enable();
+    if(ret != ESP_OK)
+    {
+        ESP_LOGE(TAG, "WiFi On failed: %s", esp_err_to_name(ret));
+        return;
+    }
+
+    ESP_LOGI(TAG, "WiFi On");
+}
+
+/* 0x00 0x04 关闭WiFi，状态保存到NVS */
+void MC_Task_WiFi_Off(void)
+{
+    esp_err_t ret = MC_Wifi_Disable();
+    if(ret != ESP_OK)
+    {
+        ESP_LOGE(TAG, "WiFi Off failed: %s", esp_err_to_name(ret));
+        return;
+    }
+
+    ESP_LOGI(TAG, "WiFi Off");
+}
 
 
 

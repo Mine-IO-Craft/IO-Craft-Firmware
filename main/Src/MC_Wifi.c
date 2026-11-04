@@ -25,12 +25,24 @@ static bool wifi_config_valid = false;
 bool wifi_wait_connect(void);
 bool wifi_connected = false; //用于判断有没有超时
 
+#define WIFI_NVS_NAMESPACE "wifi"
+#define WIFI_ENABLED_KEY    "enabled"
+
+static bool wifi_driver_ready = false;
+static bool wifi_started = false;
+static bool wifi_enabled = false;
+static bool wifi_web_server_started = false;
+
+static esp_err_t wifi_save_enabled_state(bool enabled);
+static bool wifi_load_enabled_state(void);
+static esp_err_t wifi_start_service(void);
+static esp_err_t wifi_stop_service(void);
+
 
 void MC_Wifi_Init(void)
 {
     ESP_LOGI(TAG,
              "WiFi Init");
-    ESP_LOGI(TAG,"WiFi Init");
     // TCP/IP协议栈
     ESP_ERROR_CHECK(
         esp_netif_init()
@@ -56,48 +68,210 @@ void MC_Wifi_Init(void)
         1. 初始化NVS
     */
     wifi_nvs_init();
+    wifi_driver_ready = true;
+
     /*
-        2. 读取保存的WiFi
+        2. 读取WiFi开关状态
+        第一次没有保存记录时默认关闭
     */
-    if(wifi_load_config(&wifi_config))
+    wifi_enabled = wifi_load_enabled_state();
+    if(wifi_enabled)
     {
-        //开启sta
-        esp_wifi_start();
-        ESP_LOGI(TAG,
-                 "Found WiFi config: %s",
-                 wifi_config.ssid);
-        
-        //连接保存的SSID&PassWord
-        wifi_sta_connect(
-        wifi_config.ssid,
-        wifi_config.password,
-        false);
-         //等待连接结果,超时跳到AP
-        if(wifi_wait_connect())
+        esp_err_t ret = wifi_start_service();
+        if(ret != ESP_OK)
         {
-            ESP_LOGI(TAG,
-                 "WiFi connected");
-        }
-        else
-        {
-            ESP_LOGW(TAG,
-                    "WiFi connect timeout");
-            wifi_ap_init();
-            web_server_start();
+            wifi_enabled = false;
+            ESP_LOGE(TAG,
+                     "Restore WiFi state failed: %s",
+                     esp_err_to_name(ret));
         }
     }
-
     else
     {
         ESP_LOGI(TAG,
-                 "No WiFi config");
-        /*
-            第一次使用
-            开AP配网
-        */
-        wifi_ap_init();
-        web_server_start();
+                 "WiFi disabled by saved state");
     }
+}
+
+esp_err_t MC_Wifi_Enable(void)
+{
+    if(!wifi_driver_ready)
+    {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    esp_err_t ret = wifi_save_enabled_state(true);
+    if(ret != ESP_OK)
+    {
+        ESP_LOGE(TAG,
+                 "Save WiFi enabled state failed: %s",
+                 esp_err_to_name(ret));
+        return ret;
+    }
+
+    ret = wifi_start_service();
+    if(ret != ESP_OK)
+    {
+        wifi_enabled = false;
+        wifi_save_enabled_state(false);
+        return ret;
+    }
+
+    wifi_enabled = true;
+    return ESP_OK;
+}
+
+esp_err_t MC_Wifi_Disable(void)
+{
+    if(!wifi_driver_ready)
+    {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    esp_err_t ret = wifi_save_enabled_state(false);
+    if(ret != ESP_OK)
+    {
+        ESP_LOGE(TAG,
+                 "Save WiFi disabled state failed: %s",
+                 esp_err_to_name(ret));
+        return ret;
+    }
+
+    ret = wifi_stop_service();
+    if(ret != ESP_OK)
+    {
+        wifi_enabled = true;
+        wifi_save_enabled_state(true);
+        return ret;
+    }
+
+    wifi_enabled = false;
+    return ESP_OK;
+}
+
+static esp_err_t wifi_start_service(void)
+{
+    if(wifi_started)
+    {
+        return ESP_OK;
+    }
+
+    wifi_connected = false;
+
+    /*
+        有保存的STA配置就启动STA并连接；
+        没有配置则启动AP配网。
+    */
+    if(wifi_load_config(&wifi_config))
+    {
+        ESP_LOGI(TAG,
+                 "Found WiFi config: %s",
+                 wifi_config.ssid);
+
+        esp_err_t ret = esp_wifi_set_mode(WIFI_MODE_STA);
+        if(ret != ESP_OK)
+        {
+            return ret;
+        }
+
+        ret = esp_wifi_start();
+        if(ret != ESP_OK)
+        {
+            return ret;
+        }
+
+        wifi_started = true;
+        wifi_sta_connect(
+            wifi_config.ssid,
+            wifi_config.password,
+            false);
+        ESP_LOGI(TAG,
+                 "WiFi STA started");
+        return ESP_OK;
+    }
+
+    ESP_LOGI(TAG,
+             "No WiFi config, starting AP");
+    wifi_ap_init();
+    wifi_started = true;
+
+    if(!wifi_web_server_started)
+    {
+        web_server_start();
+        wifi_web_server_started = true;
+    }
+
+    return ESP_OK;
+}
+
+static esp_err_t wifi_stop_service(void)
+{
+    if(!wifi_started)
+    {
+        return ESP_OK;
+    }
+
+    esp_wifi_disconnect();
+
+    esp_err_t ret = esp_wifi_stop();
+    if(ret == ESP_ERR_WIFI_NOT_STARTED)
+    {
+        ret = ESP_OK;
+    }
+    if(ret != ESP_OK)
+    {
+        return ret;
+    }
+
+    wifi_started = false;
+    wifi_connected = false;
+    return ESP_OK;
+}
+
+static esp_err_t wifi_save_enabled_state(bool enabled)
+{
+    nvs_handle_t handle;
+    esp_err_t ret = nvs_open(
+        WIFI_NVS_NAMESPACE,
+        NVS_READWRITE,
+        &handle);
+    if(ret != ESP_OK)
+    {
+        return ret;
+    }
+
+    ret = nvs_set_u8(handle,
+                     WIFI_ENABLED_KEY,
+                     enabled ? 1 : 0);
+    if(ret == ESP_OK)
+    {
+        ret = nvs_commit(handle);
+    }
+
+    nvs_close(handle);
+    return ret;
+}
+
+static bool wifi_load_enabled_state(void)
+{
+    nvs_handle_t handle;
+    uint8_t enabled = 0;
+
+    esp_err_t ret = nvs_open(
+        WIFI_NVS_NAMESPACE,
+        NVS_READONLY,
+        &handle);
+    if(ret != ESP_OK)
+    {
+        return false;
+    }
+
+    ret = nvs_get_u8(handle,
+                     WIFI_ENABLED_KEY,
+                     &enabled);
+    nvs_close(handle);
+
+    return ret == ESP_OK && enabled != 0;
 }
 
 

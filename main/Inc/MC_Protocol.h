@@ -58,8 +58,8 @@ typedef enum
     MC_CMD_SYSTEM_VERSION = 0x00,  //获取版本信息
     MC_CMD_SYSTEM_RESET   = 0x01,  //重启系统
     MC_CMD_SYSTEM_DEFAULT = 0x02,  //恢复出厂设置
-    MC_CMD_SYSTEM_STRBLE  = 0x03,  //开启BLE
-    MC_CMD_SYSTEM_STRWIFI = 0x04,  //开启Wifi
+    MC_CMD_SYSTEM_WIFI_ON = 0x03,  //开启Wifi
+    MC_CMD_SYSTEM_WIFI_OFF = 0x04, //关闭Wifi
 }MC_System_Cmd_t;
 
 
