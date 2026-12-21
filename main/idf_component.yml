@@ -6,3 +6,12 @@ dependencies:
   ## WS2812 LED strip driver
   espressif/led_strip:
     version: '~3.0.3'
+  ## ST77916 QSPI LCD driver
+  espressif/esp_lcd_st77916:
+    version: '~2.0.2'
+  ## LVGL graphics library
+  lvgl/lvgl:
+    version: '9.6.1'
+  ## Espressif LVGL porting layer
+  espressif/esp_lvgl_port:
+    version: '~2.9.3'

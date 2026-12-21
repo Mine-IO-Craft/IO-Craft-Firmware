@@ -11,6 +11,16 @@ idf_component_register(SRCS
                         "Src/wifi_sta.c"
                         "Src/MC_Wifi.c"
                         "Src/MC_TCP.c"
+                        "Src/rotary_encoder.c"
+                        "Src/st77916_lcd.c"
+                        "Src/mc_data.c"
+                        "Src/device_status.c"
+                        "Src/ui_theme.c"
+                        "Src/ui_common.c"
+                        "Src/ui_manager.c"
+                        "Src/ui_page_player.c"
+                        "Src/ui_page_world.c"
+                        "Src/ui_page_device.c"
                        
 
                         PRIV_REQUIRES 
@@ -22,6 +32,13 @@ idf_component_register(SRCS
                         esp_wifi
                         nvs_flash
                         esp_http_server
+                        esp_lcd
+                        esp_driver_spi
+                        esp_lcd_st77916
+                        esp_driver_pcnt
+                        esp_lvgl_port
+                        lvgl
+                        esp_app_format
                         bt
                         INCLUDE_DIRS
                         "."

@@ -8,6 +8,7 @@
 #include "nvs.h"
 #include "MC_Wifi.h"
 #include "MC_TCP.h"
+#include "device_status.h"
 
 //#include "esp_netif_ip_addr.h"
 
@@ -157,6 +158,7 @@ void wifi_event_handler(void *arg,
         device_ip = event->ip_info.ip;
 
         wifi_connected = true;//超时判断函数
+        device_status_set_wifi(DEVICE_WIFI_CONNECTED);
 
         if(wifi_need_save == true)
         {
@@ -164,6 +166,14 @@ void wifi_event_handler(void *arg,
             current_ssid,
             current_password
         );
+        }
+    }
+    else if(event_base == WIFI_EVENT &&
+            event_id == WIFI_EVENT_STA_DISCONNECTED)
+    {
+        if(MC_Wifi_IsEnabled())
+        {
+            device_status_set_wifi(DEVICE_WIFI_ON);
         }
     }
 }

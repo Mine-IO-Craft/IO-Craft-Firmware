@@ -21,6 +21,7 @@ extern bool wifi_connected;
 void MC_Wifi_Init(void);
 esp_err_t MC_Wifi_Enable(void);
 esp_err_t MC_Wifi_Disable(void);
+bool MC_Wifi_IsEnabled(void);
 
 void wifi_save_config(
         const char *ssid,

@@ -35,6 +35,7 @@
 
 #include "MC_Ble.h"
 #include "MC_Protocol.h"
+#include "device_status.h"
 
 #define TAG "MC_Ble"
 #define DEVICE_NAME "Orange_Ble"
@@ -143,6 +144,7 @@ static int gap_event_hand(struct ble_gap_event *event, void *arg)
         {
             ESP_LOGI(TAG, "蓝牙连接成功");
             ble_adv_active = false; //连接成功，停止广播
+            device_status_set_ble(DEVICE_BLE_CONNECTED);
         } 
         else 
         {
@@ -151,6 +153,7 @@ static int gap_event_hand(struct ble_gap_event *event, void *arg)
             {
                 start_advertising();
             }
+            device_status_set_ble(ble_adv_active ? DEVICE_BLE_ON : DEVICE_BLE_OFF);
         }
     } 
     else if (event->type == BLE_GAP_EVENT_DISCONNECT) 
@@ -160,11 +163,13 @@ static int gap_event_hand(struct ble_gap_event *event, void *arg)
         {
              start_advertising();
         }
-        } 
+        device_status_set_ble(ble_adv_active ? DEVICE_BLE_ON : DEVICE_BLE_OFF);
+    } 
     else if (event->type == BLE_GAP_EVENT_ADV_COMPLETE)
     {
         ESP_LOGI(TAG, "广播完成");
         ble_adv_active = false;
+        device_status_set_ble(DEVICE_BLE_OFF);
     }
     return 0;
 } 
@@ -217,6 +222,7 @@ void start_advertising(void)
     int rc = ble_gap_adv_set_fields(&fields);
     if (rc != 0) {
         ESP_LOGE(TAG, "广播内容设置失败, rc=%d", rc);
+        device_status_set_ble(DEVICE_BLE_OFF);
         return;
     }
 
@@ -236,11 +242,13 @@ void start_advertising(void)
     if (rc != 0) 
     {
         ESP_LOGE(TAG, "广播启动失败, rc=%d", rc);
+        device_status_set_ble(DEVICE_BLE_OFF);
     }
     else
     {
         ESP_LOGI(TAG, "广播启动成功");
         ble_adv_active = true;
+        device_status_set_ble(DEVICE_BLE_ON);
     }
 }
 

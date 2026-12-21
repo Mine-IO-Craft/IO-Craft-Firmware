@@ -13,6 +13,9 @@
 #include "MC_Uart.h"
 #include "MC_Wifi.h"
 #include "MC_TCP.h"
+#include "device_status.h"
+#include "mc_data.h"
+#include "ui_manager.h"
 
 #include "MC_Protocol.h"
 //#include "MC_Init.h"
@@ -21,6 +24,9 @@
 void app_main(void)
 {
     ESP_ERROR_CHECK(nvs_flash_init());
+    device_status_init();
+    mc_data_init();
+    ESP_ERROR_CHECK(mc_ui_start());
     //wifi_ap_init();
     //web_server_start();
     MC_UART_Init();     // 初始化 UART

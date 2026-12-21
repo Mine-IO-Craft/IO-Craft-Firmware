@@ -2,6 +2,7 @@
 #include "wifi_ap.h"
 #include "wifi_sta.h"
 #include "web_server.h"
+#include "device_status.h"
 
 
 #include <string.h>
@@ -81,13 +82,19 @@ void MC_Wifi_Init(void)
         if(ret != ESP_OK)
         {
             wifi_enabled = false;
+            device_status_set_wifi(DEVICE_WIFI_OFF);
             ESP_LOGE(TAG,
                      "Restore WiFi state failed: %s",
                      esp_err_to_name(ret));
         }
+        else
+        {
+            device_status_set_wifi(DEVICE_WIFI_ON);
+        }
     }
     else
     {
+        device_status_set_wifi(DEVICE_WIFI_OFF);
         ESP_LOGI(TAG,
                  "WiFi disabled by saved state");
     }
@@ -113,11 +120,13 @@ esp_err_t MC_Wifi_Enable(void)
     if(ret != ESP_OK)
     {
         wifi_enabled = false;
+        device_status_set_wifi(DEVICE_WIFI_OFF);
         wifi_save_enabled_state(false);
         return ret;
     }
 
     wifi_enabled = true;
+    device_status_set_wifi(DEVICE_WIFI_ON);
     return ESP_OK;
 }
 
@@ -141,12 +150,19 @@ esp_err_t MC_Wifi_Disable(void)
     if(ret != ESP_OK)
     {
         wifi_enabled = true;
+        device_status_set_wifi(DEVICE_WIFI_ON);
         wifi_save_enabled_state(true);
         return ret;
     }
 
     wifi_enabled = false;
+    device_status_set_wifi(DEVICE_WIFI_OFF);
     return ESP_OK;
+}
+
+bool MC_Wifi_IsEnabled(void)
+{
+    return wifi_enabled;
 }
 
 static esp_err_t wifi_start_service(void)

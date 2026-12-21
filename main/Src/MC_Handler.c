@@ -5,6 +5,7 @@
 #include "led_strip.h"
 
 #include "MC_Task.h"
+#include "mc_data.h"
 
 static const char *TAG = "MC_Handler";
 #define BLINK_GPIO 48 // LED 连接的 GPIO 引脚
@@ -103,6 +104,12 @@ void WS2812_RGB_Handler(MC_Packet_Format_t *pkt)
 //MC_CMD_MCDATA 0x02 0x00 生命值
 void MC_Health_Handler(MC_Packet_Format_t *pkt)
 {
+    if(pkt->length < 1)
+    {
+        ESP_LOGE(TAG,"health packet length error:%d",pkt->length);
+        return;
+    }
+    mc_data_set(MC_DATA_HEALTH, pkt->data[0]);
     ESP_LOGI(TAG,"生命 = %u",pkt->data[0]);
     //在这里添加处理MC数据的代码
     //例如: mc_health_process(pkt->data, pkt->length);
@@ -111,6 +118,12 @@ void MC_Health_Handler(MC_Packet_Format_t *pkt)
 //MC_CMD_MCDATA_FOOD 0x02 0x01 饱食度
 void MC_Food_Handler(MC_Packet_Format_t *pkt)
 {
+    if(pkt->length < 1)
+    {
+        ESP_LOGE(TAG,"food packet length error:%d",pkt->length);
+        return;
+    }
+    mc_data_set(MC_DATA_FOOD, pkt->data[0]);
     ESP_LOGI(TAG,"饱食 = %u",pkt->data[0]);
     //在这里添加处理MC饱食度的代码
     //例如: mc_food_process(pkt->data, pkt->length);
@@ -119,6 +132,12 @@ void MC_Food_Handler(MC_Packet_Format_t *pkt)
 //MC_CMD_MCDATA_SATURATION 0x02 0x02 饱和度
 void MC_Saturation_Handler(MC_Packet_Format_t *pkt)
 {
+    if(pkt->length < 1)
+    {
+        ESP_LOGE(TAG,"saturation packet length error:%d",pkt->length);
+        return;
+    }
+    mc_data_set(MC_DATA_SATURATION, pkt->data[0]);
     ESP_LOGI( TAG,"饱和 = %u",pkt->data[0]);
     //在这里添加处理MC饱和度的代码
     //例如: mc_saturation_process(pkt->data, pkt->length);
@@ -127,11 +146,19 @@ void MC_Saturation_Handler(MC_Packet_Format_t *pkt)
 //MC_CMD_MCDATA_XYZ 0x02 0x03 坐标
 void MC_Coordinate_Handler(MC_Packet_Format_t *pkt)
 {
+    if(pkt->length < 12)
+    {
+        ESP_LOGE(TAG,"coordinate packet length error:%d",pkt->length);
+        return;
+    }
+
     int32_t x, y, z;
 
     memcpy(&x, &pkt->data[0], 4);
     memcpy(&y, &pkt->data[4], 4);
     memcpy(&z, &pkt->data[8], 4);
+
+    mc_data_set_position(x, y, z);
 
     ESP_LOGI(TAG,
              "X=%ld Y=%ld Z=%ld",
@@ -149,42 +176,84 @@ void MC_BIOME_Handler(MC_Packet_Format_t *pkt)
 //MC_CMD_MCDATA_LEVEL 0x02 0x05 等级
 void MC_LEVEL_Handler(MC_Packet_Format_t *pkt)
 {
+    if(pkt->length < 1)
+    {
+        ESP_LOGE(TAG,"level packet length error:%d",pkt->length);
+        return;
+    }
+    mc_data_set(MC_DATA_LEVEL, pkt->data[0]);
     ESP_LOGI(TAG,"等级 = %u",pkt->data[0]);
 }
 
 //MC_CMD_MCDATA_DIFFICULTY 0x02 0x06 难度
 void MC_DIFFICULTY_Handler(MC_Packet_Format_t *pkt)
 {
+    if(pkt->length < 1)
+    {
+        ESP_LOGE(TAG,"difficulty packet length error:%d",pkt->length);
+        return;
+    }
+    mc_data_set(MC_DATA_DIFFICULTY, pkt->data[0]);
     ESP_LOGI(TAG,"难度 = %u",pkt->data[0]);
 }
 
 //MC_CMD_MCDATA_TIME 0x02 0x07 时间
 void MC_TIME_Handler(MC_Packet_Format_t *pkt)
 {
+    if(pkt->length < 1)
+    {
+        ESP_LOGE(TAG,"time packet length error:%d",pkt->length);
+        return;
+    }
+    mc_data_set(MC_DATA_TIME, pkt->data[0]);
      ESP_LOGI(TAG,"时间 = %u",pkt->data[0]);
 }
 
 //MC_CMD_MCDATA_WEATHER 0x02 0x08 天气
 void MC_WEATHER_Handler(MC_Packet_Format_t *pkt)
 {
+    if(pkt->length < 1)
+    {
+        ESP_LOGE(TAG,"weather packet length error:%d",pkt->length);
+        return;
+    }
+    mc_data_set(MC_DATA_WEATHER, pkt->data[0]);
     ESP_LOGI(TAG,"天气 = %u",pkt->data[0]);
 }
 
 //MC_CMD_MCDATA_SPEED 0x02 0x09 速度
 void MC_SPEED_Handler(MC_Packet_Format_t *pkt)
 {
+    if(pkt->length < 1)
+    {
+        ESP_LOGE(TAG,"speed packet length error:%d",pkt->length);
+        return;
+    }
+    mc_data_set(MC_DATA_SPEED, pkt->data[0]);
     ESP_LOGI(TAG,"速度 = %u",pkt->data[0]);
 }
 
 //MC_CMD_MCDATA_DAY 0x02 0x0A 生存天数
 void MC_DAY_Handler(MC_Packet_Format_t *pkt)
 {
+    if(pkt->length < 1)
+    {
+        ESP_LOGE(TAG,"day packet length error:%d",pkt->length);
+        return;
+    }
+    mc_data_set(MC_DATA_DAY, pkt->data[0]);
     ESP_LOGI(TAG,"生存天数 = %u",pkt->data[0]);
 }
 
 //MC_CMD_MCDATA_EXP 0x02 0x0B 经验值
 void MC_EXP_Handler(MC_Packet_Format_t *pkt)
 {
+    if(pkt->length < 1)
+    {
+        ESP_LOGE(TAG,"exp packet length error:%d",pkt->length);
+        return;
+    }
+    mc_data_set(MC_DATA_EXP, pkt->data[0]);
      ESP_LOGI(TAG,"经验值 = %u",pkt->data[0]);
 }
 
