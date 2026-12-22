@@ -1,81 +1,105 @@
 #include "ui_page_world.h"
-
-#include <stdio.h>
-
+#include "ui_hud.h"
 #include "ui_common.h"
+#include "ui_theme.h"
 
-static ui_page_t page;
-static ui_ring_gauge_t time_gauge;
-static ui_data_row_t row_biome;
-static ui_data_row_t row_weather;
-static ui_data_row_t row_difficulty;
-static ui_data_row_t row_day;
-static ui_data_row_t row_speed;
-static ui_data_row_t row_exp;
+static lv_obj_t *root, *days;
+static mc_data_snapshot_t world;
 
-static lv_coord_t row_y_pos(int index)
+static const char sun[] =
+    "....#...."
+    ".#.....#."
+    "...###..."
+    "..#####.."
+    "#.#####.#"
+    "..#####.."
+    "...###..."
+    ".#.....#."
+    "....#....";
+static const char moon[] =
+    "...###..."
+    "..###...."
+    ".###....."
+    ".###....."
+    ".###....+"
+    ".####...."
+    "..######."
+    "...####..";
+static const char cloud[] =
+    "...###..."
+    "..#####.."
+    ".########"
+    "#########"
+    ".#######.";
+static const char sword[] =
+    ".......##"
+    "......###"
+    ".....###."
+    "....###.."
+    ".#.###..."
+    "..###...."
+    "..###...."
+    ".#...#..."
+    "#........";
+static const char leaf[] =
+    ".....####"
+    "...#####s"
+    "..####s#s"
+    ".####s##s"
+    ".###s##s."
+    ".##s##s.."
+    "..s###..."
+    ".s.......";
+
+static void draw_world(lv_event_t *event)
 {
-    return (lv_coord_t)(index * (UI_ROW_H + UI_ROW_GAP));
+    lv_layer_t *layer = lv_event_get_layer(event);
+    // The current handler exposes only one byte of the time field.
+    // A truncated tick count cannot identify day or night.
+    bool complete = world.time.valid && world.time.value > 255;
+    mc_data_value_t phase = world.time;
+    phase.valid = complete;
+    phase.value %= 24000;
+    bool night = phase.value >= 12000;
+    hud_icon(layer, 77, 122, 7, night ? moon : sun,
+             night ? HUD_BLUE : HUD_GOLD, complete ? 2 : 0);
+    hud_meter(layer, 69, 197, 80, 5, phase, 24000, HUD_GOLD);
+
+    int weather = world.weather.valid ? world.weather.value : -1;
+    if (weather == 0)
+        hud_icon(layer, 220, 122, 7, sun, HUD_GOLD, 2);
+    else
+    {
+        hud_icon(layer, 220, 125, 7, cloud, 0xCDE5FF, weather > 0 ? 2 : 0);
+        if (weather == 1)
+        {
+            for (int i = 0; i < 3; i++)
+                hud_rect(layer, 231 + 17 * i, 167, 5, 15, HUD_BLUE);
+        }
+        if (weather == 2)
+            hud_icon(layer, 233, 163, 4, "...####.." "..###...." ".#####..." "....###.." "...##...." "..#......", HUD_GOLD, 2);
+    }
+    if (world.difficulty.valid && world.difficulty.value == 0)
+        hud_icon(layer, 157, 234, 5, leaf, HUD_GREEN, 2);
+    else
+        for (int i = 0; i < 3; i++)
+            hud_icon(layer, 110 + 52 * i, 235, 4, sword, 0xFF755C,
+                     world.difficulty.valid && world.difficulty.value > i ? 2 : 0);
 }
 
 lv_obj_t *ui_page_world_create(lv_obj_t *parent)
 {
-    ui_page_create(&page, parent, "WORLD DATA", "02 / 03");
-
-    ui_ring_gauge_create(
-        &time_gauge,
-        page.root,
-        114,
-        62,
-        132,
-        5,
-        "GAME TIME");
-
-    lv_obj_set_pos(page.content, UI_SAFE_X, 180);
-    lv_obj_set_size(page.content, UI_CONTENT_W, 130);
-
-    ui_data_row_create(&row_biome, page.content, "Biome", row_y_pos(0));
-    ui_data_row_create(&row_weather, page.content, "Weather", row_y_pos(1));
-    ui_data_row_create(&row_difficulty, page.content, "Difficulty", row_y_pos(2));
-    ui_data_row_create(&row_day, page.content, "Day", row_y_pos(3));
-    ui_data_row_create(&row_speed, page.content, "Speed", row_y_pos(4));
-    ui_data_row_create(&row_exp, page.content, "Exp", row_y_pos(5));
-
-    return page.root;
+    root = hud_page(1, parent, draw_world);
+    days = hud_label(root, 180, 72, ui_font_hero(), 0xFFF3CC);
+    return root;
 }
 
 void ui_page_world_update(const mc_data_snapshot_t *data)
 {
-    if (data == NULL)
-    {
-        return;
-    }
-
-    char value[24];
-
-    ui_format_i32(value, sizeof(value), &data->time);
-    ui_ring_gauge_update(
-        &time_gauge,
-        value,
-        data->time.valid ? data->time.value : 0,
-        0,
-        24000);
-
-    ui_format_i32(value, sizeof(value), &data->biome);
-    ui_data_row_set_value(&row_biome, value);
-
-    ui_format_i32(value, sizeof(value), &data->weather);
-    ui_data_row_set_value(&row_weather, value);
-
-    ui_format_i32(value, sizeof(value), &data->difficulty);
-    ui_data_row_set_value(&row_difficulty, value);
-
+    if (!data) return;
+    world = *data;
+    char value[16];
     ui_format_i32(value, sizeof(value), &data->day);
-    ui_data_row_set_value(&row_day, value);
-
-    ui_format_i32(value, sizeof(value), &data->speed);
-    ui_data_row_set_value(&row_speed, value);
-
-    ui_format_i32(value, sizeof(value), &data->exp);
-    ui_data_row_set_value(&row_exp, value);
+    lv_label_set_text_fmt(days, "DAY %s", value);
+    lv_obj_invalidate(root);
 }

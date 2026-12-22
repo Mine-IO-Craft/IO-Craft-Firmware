@@ -320,3 +320,76 @@ void ui_ring_gauge_update(
         gauge->value_label,
         value_text != NULL ? value_text : "--");
 }
+
+#include "ui_hud.h"
+
+lv_obj_t *hud_label(lv_obj_t *root, int x, int y, const lv_font_t *font, unsigned color)
+{
+    lv_obj_t *label = lv_label_create(root);
+    ui_apply_label_style(label, font, lv_color_hex(color), LV_TEXT_ALIGN_CENTER);
+    lv_label_set_text(label, "");
+    lv_obj_align(label, LV_ALIGN_CENTER, x - 180, y - 180);
+    return label;
+}
+
+lv_obj_t *hud_page(int index, lv_obj_t *parent, lv_event_cb_t draw)
+{
+    lv_obj_t *root = lv_obj_create(parent);
+    lv_obj_remove_style_all(root);
+    lv_obj_set_size(root, UI_SCREEN_W, UI_SCREEN_H);
+    lv_obj_set_scrollable(root, false);
+    lv_obj_add_event_cb(root, draw, LV_EVENT_DRAW_MAIN, NULL);
+    ui_create_decorative_ring(root);
+    for (int i = 0; i < 3; i++)
+    {
+        lv_obj_t *dot = lv_obj_create(root);
+        lv_obj_remove_style_all(dot);
+        lv_obj_set_size(dot, i == index ? 16 : 6, 6);
+        lv_obj_align(dot, LV_ALIGN_TOP_MID, (i - 1) * 20, 321);
+        lv_obj_set_style_bg_color(dot, lv_color_hex(i == index ? HUD_BLUE : HUD_DIM), 0);
+        lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+    }
+    return root;
+}
+
+void hud_rect(lv_layer_t *layer, int x, int y, int width, int height, unsigned color)
+{
+    if (width <= 0 || height <= 0) return;
+    lv_area_t area = {x, y, x + width - 1, y + height - 1};
+    lv_draw_rect_dsc_t rect;
+    lv_draw_rect_dsc_init(&rect);
+    rect.bg_color = lv_color_hex(color);
+    lv_draw_rect(layer, &rect, &area);
+}
+
+void hud_icon_fill(lv_layer_t *layer, int x, int y, int scale, const char *pixels,
+                   unsigned color, int fill, bool from_right)
+{
+    // 九列图标的中间一列始终保留在亮的一侧。
+    const int split = from_right ? 4 : 5;
+    for (int row = 0; *pixels; row++, pixels += 9)
+    {
+        for (int col = 0; col < 9;)
+        {
+            int start = col;
+            char pixel = pixels[col++];
+            while (col < 9 && pixels[col] == pixel && col != split) col++;
+            if (pixel == '.') continue;
+            unsigned tint = color;
+            if (fill <= 0 || (fill == 1 && (from_right ? start < split : start >= split))) tint = HUD_DIM;
+            else if (pixel == '+') tint = 0xFFF6D8;
+            else if (pixel == 's') tint = (color & 0xFEFEFE) >> 1;
+            hud_rect(layer, x + start * scale, y + row * scale,
+                     (col - start) * scale, scale, tint);
+        }
+    }
+}
+
+void hud_meter(lv_layer_t *layer, int x, int y, int width, int height,
+               mc_data_value_t value, int maximum, unsigned color)
+{
+    hud_rect(layer, x, y, width, height, value.valid ? HUD_DIM : 0x263343);
+    if (!value.valid || value.value <= 0) return;
+    int filled = value.value >= maximum ? width : width * value.value / maximum;
+    hud_rect(layer, x, y, filled, height, color);
+}

@@ -39,99 +39,77 @@
 
 #define TAG "MC_Ble"
 #define DEVICE_NAME "Orange_Ble"
-#define SERVICE_UUID   0xFFF0
-#define RX_UUID        0xFFF1
-#define TX_UUID        0xFFF2
+#define GAME_SERVICE     0xFFF0
+#define CONTROL_SERVICE  0xFFE0
+#define MAP_SERVICE      0xFFD0
 
-static uint16_t rx_val_handle;
-static uint16_t tx_val_handle;
+typedef struct
+{
+    uint16_t tx_handle;
+    uint8_t receipt[3];
+} ble_channel_t;
+
+static ble_channel_t game, control;
 static bool ble_adv_active = false;
 
-/* 接收到BLE数据 */
-static void MC_BLE_RxCallback(uint8_t *data, uint16_t len)
+static bool accepts_module(const ble_channel_t *channel, uint8_t module)
 {
-    ESP_LOGI(TAG, "收到 %d 字节数据", len);
-    /* 打印收到的数据 */
-    ESP_LOG_BUFFER_HEX(TAG, data, len);
-    /* 这里以后再解析协议 */
-    MC_Stream_Parse(data, len);
+    if (channel == &game)
+        return module == MC_MODULE_MCDATA;
+
+    return module == MC_MODULE_SYSTEM || module == MC_MODULE_WS2812 ||
+           module == MC_MODULE_GPIO || module == MC_MODULE_SENSOR ||
+           module == MC_MODULE_MOTOR || module == MC_MODULE_DISPLAY ||
+           module == MC_MODULE_AUDIO;
 }
 
-/* 主机读取数据 */
-static void MC_BLE_TxCallback(struct os_mbuf *om)
+static int channel_access(uint16_t conn_handle, uint16_t attr_handle,
+                          struct ble_gatt_access_ctxt *ctxt, void *arg)
 {
-    const char *value = "Hello from ESP32";
-    os_mbuf_append(om,
-                   value,
-                   strlen(value));
-}
-
-static int gatt_event_handler(uint16_t conn_handle,
-                              uint16_t attr_handle,
-                              struct ble_gatt_access_ctxt *ctxt,
-                              void *arg)
-{
-    switch(ctxt->op)
+    ble_channel_t *channel = arg;
+    if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR)
     {
-        /* 主机-data->从机 */
-        case BLE_GATT_ACCESS_OP_WRITE_CHR:
-        {
-            if(attr_handle == rx_val_handle)
-            {
-                uint8_t rx_buffer[244];
-                uint16_t len = OS_MBUF_PKTLEN(ctxt->om);
-                os_mbuf_copydata(ctxt->om,
-                                 0,
-                                 len,
-                                 rx_buffer);
-                MC_BLE_RxCallback(rx_buffer,
-                                  len);
-            }
-            break;
-        }
-        /* 从机-data->主机 */ 
-        case BLE_GATT_ACCESS_OP_READ_CHR:
-        {
-            if(attr_handle == tx_val_handle)
-            {
-                MC_BLE_TxCallback(ctxt->om);
-            }
-            break;
-        }
-        default:
-            break;
+        return os_mbuf_append(ctxt->om, channel->receipt, sizeof(channel->receipt))
+               ? BLE_ATT_ERR_INSUFFICIENT_RES : 0;
     }
+    if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR)
+        return BLE_ATT_ERR_REQ_NOT_SUPPORTED;
+
+    uint8_t buffer[MC_PACKET_DATA_SIZE + MCL];
+    uint16_t len = OS_MBUF_PKTLEN(ctxt->om);
+    if (len < MCL || len > sizeof(buffer))
+        return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+    if (os_mbuf_copydata(ctxt->om, 0, len, buffer) != 0)
+        return BLE_ATT_ERR_UNLIKELY;
+
+    // 一次写入可带多帧。先检查整批，避免错通道的尾帧导致前半批已执行。
+    uint8_t count = 0;
+    for (uint16_t pos = 0; pos < len;)
+    {
+        if (len - pos < MCL || buffer[pos + 2] > len - pos - MCL)
+            return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+        if (!accepts_module(channel, buffer[pos]))
+            return BLE_ATT_ERR_WRITE_NOT_PERMITTED;
+        pos += MCL + buffer[pos + 2];
+        count++;
+    }
+
+    MC_Stream_Parse(buffer, len);
+    // 各通道独立回传最近一次接收摘要：[首帧模块, 首帧命令, 帧数]。
+    // 只表示帧已交给协议层，硬件执行结果由具体指令定义。
+    channel->receipt[0] = buffer[0];
+    channel->receipt[1] = buffer[1];
+    channel->receipt[2] = count;
+    ble_gatts_chr_updated(channel->tx_handle);
     return 0;
 }
 
-
-//蓝牙通讯处理函数
-/*static int gatt_event_handler(uint16_t conn_handle, uint16_t attr_handle, 
-                              struct ble_gatt_access_ctxt *ctxt, void *arg)
+// 地图服务仅供发现，读取返回空值，暂不接收数据。
+static int map_access(uint16_t conn_handle, uint16_t attr_handle,
+                      struct ble_gatt_access_ctxt *ctxt, void *arg)
 {
-    if(ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) //写入特征值
-    {
-       if(attr_handle == rx_val_handle) //判断是否是RX特征
-       {
-           if(ctxt->om->om_data[0] ==0x00)
-            {
-                ESP_LOGI(TAG, "接收到数据: 0x00");
-            }
-            //这里可以根据需要处理接收到的数据
-       }
-       
-    }
-    else if(ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) //读取特征值
-    {
-        if(attr_handle == tx_val_handle) //判断是否是TX特征
-        {
-            const char *value = "Hello from ESP32"; //要发送的数据
-            os_mbuf_append(ctxt->om, value, strlen(value)); //将数据写入到输出缓冲区
-        }
-        
-    }
     return 0;
-}*/
+}
 
 //蓝牙连接处理函数                             
 static int gap_event_hand(struct ble_gap_event *event, void *arg)
@@ -177,36 +155,62 @@ static int gap_event_hand(struct ble_gap_event *event, void *arg)
 
 
 
-//服务UUID
-static const  struct ble_gatt_svc_def gatt_svcs[] ={
+static const struct ble_gatt_svc_def gatt_svcs[] = {
     {
-    .type = BLE_GATT_SVC_TYPE_PRIMARY,
-    .uuid = BLE_UUID16_DECLARE(SERVICE_UUID), //自定义服务UUID
-    .characteristics = (struct ble_gatt_chr_def[])  //特征UUID
-        {
-            //RX特征,用于ESP接收数据
+        .type = BLE_GATT_SVC_TYPE_PRIMARY,
+        .uuid = BLE_UUID16_DECLARE(GAME_SERVICE),
+        .characteristics = (struct ble_gatt_chr_def[]) {
             {
-                .uuid = BLE_UUID16_DECLARE(RX_UUID),
-                .access_cb = gatt_event_handler,
-                .flags = BLE_GATT_CHR_F_READ|BLE_GATT_CHR_F_WRITE,
-                .val_handle = &rx_val_handle,
-                .arg = NULL,
+                .uuid = BLE_UUID16_DECLARE(0xFFF1),
+                .access_cb = channel_access,
+                .arg = &game,
+                .flags = BLE_GATT_CHR_F_WRITE,
             },
-            //TX特征,用于ESP发送数据
             {
-                .uuid = BLE_UUID16_DECLARE(TX_UUID),
-                .access_cb = gatt_event_handler,
+                .uuid = BLE_UUID16_DECLARE(0xFFF2),
+                .access_cb = channel_access,
+                .arg = &game,
                 .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
-                .val_handle = &tx_val_handle,
-                .arg = NULL,
+                .val_handle = &game.tx_handle,
             },
             {0}
-        }
+        },
+    },
+    {
+        .type = BLE_GATT_SVC_TYPE_PRIMARY,
+        .uuid = BLE_UUID16_DECLARE(CONTROL_SERVICE),
+        .characteristics = (struct ble_gatt_chr_def[]) {
+            {
+                .uuid = BLE_UUID16_DECLARE(0xFFE1),
+                .access_cb = channel_access,
+                .arg = &control,
+                .flags = BLE_GATT_CHR_F_WRITE,
+            },
+            {
+                .uuid = BLE_UUID16_DECLARE(0xFFE2),
+                .access_cb = channel_access,
+                .arg = &control,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
+                .val_handle = &control.tx_handle,
+            },
+            {0}
+        },
+    },
+    {
+        .type = BLE_GATT_SVC_TYPE_PRIMARY,
+        .uuid = BLE_UUID16_DECLARE(MAP_SERVICE),
+        .characteristics = (struct ble_gatt_chr_def[]) {
+            {
+                .uuid = BLE_UUID16_DECLARE(0xFFD1),
+                .access_cb = map_access,
+                .flags = BLE_GATT_CHR_F_READ,
+            },
+            {0}
+        },
     },
     {0}
 };
 
-//
 void start_advertising(void)
 {
     //定义结构体
@@ -256,7 +260,7 @@ void start_advertising(void)
 static void on_sync(void)
 {
     start_advertising();
-    ESP_LOGI(TAG, "BLE start");
+    ESP_LOGI(TAG, "GATT game FFF0 TX=%u, control FFE0 TX=%u, map FFD0 reserved", game.tx_handle, control.tx_handle);
 }
 
 
@@ -272,8 +276,8 @@ void MC_BLE_Init(void)
     ble_svc_gap_init(); //GAP服务初始化
     ble_svc_gatt_init();//GATT服务初始化
     ble_svc_gap_device_name_set(DEVICE_NAME); //设置设备名称
-    ble_gatts_count_cfg(gatt_svcs);//配置服务
-    ble_gatts_add_svcs(gatt_svcs); //添加服务
+    ESP_ERROR_CHECK(ble_gatts_count_cfg(gatt_svcs));
+    ESP_ERROR_CHECK(ble_gatts_add_svcs(gatt_svcs));
 
     ble_hs_cfg.sync_cb = on_sync; //设置同步回调函数
 

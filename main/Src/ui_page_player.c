@@ -1,95 +1,89 @@
 #include "ui_page_player.h"
-
-#include <stdio.h>
-
+#include "ui_hud.h"
 #include "ui_common.h"
 #include "ui_theme.h"
 
-static ui_page_t page;
-static ui_ring_gauge_t health_gauge;
-static ui_mini_card_t card_food;
-static ui_mini_card_t card_saturation;
-static ui_mini_card_t card_level;
-static lv_obj_t *coordinate_panel;
-static lv_obj_t *coordinate_label;
+static lv_obj_t *root, *level, *axes[3];
+static mc_data_snapshot_t player;
+
+// Nine pixels per row. Lowercase marks shadows and + marks highlights.
+static const char heart[] =
+    ".##...##."
+    "####.####"
+    "#++######"
+    "#+######s"
+    ".######s."
+    "..####s.."
+    "...##s..."
+    "....s....";
+
+static const char drumstick[] =
+    ".....###."
+    "....#+###"
+    "...##+###"
+    "...#####s"
+    "...####s."
+    "..+..ss.."
+    "+++......"
+    ".++......";
+
+static const char runner[] =
+    "......##."
+    "......##."
+    "..####..."
+    ".##.###.."
+    "...###.##"
+    "...##...."
+    "..####..."
+    ".##..##.."
+    "##....#.."
+    "......##.";
+
+static void draw_player(lv_event_t *event)
+{
+    lv_layer_t *layer = lv_event_get_layer(event);
+    hud_icon(layer, 162, 35, 4,
+             "#########" "#########" "##.....##" "#.......#"
+             ".+#...#+." "....s...." "..s...s.." "...sss...", 0xF9BB80, 2);
+    for (int i = 0; i < 10; i++)
+    {
+        int x = 41 + 28 * i;
+        int health = player.health.valid ? player.health.value - 2 * i : -1;
+        int food = player.food.valid ? player.food.value - 2 * (9 - i) : -1;
+        hud_icon(layer, x, 89, 3, heart, 0xFF4659, health);
+        hud_icon_fill(layer, x, 127, 3, drumstick, 0xEF913C, food, true);
+        mc_data_value_t saturation = player.saturation;
+        saturation.value -= 2 * (9 - i);
+        hud_meter(layer, x + 2, 158, 22, 4, saturation, 2, HUD_GOLD);
+    }
+    hud_meter(layer, 48, 202, 264, 8, player.exp, 100, HUD_GREEN);
+    hud_icon(layer, 65, 226, 4, runner, HUD_BLUE, 2);
+    hud_meter(layer, 115, 239, 178, 14, player.speed, 10, HUD_BLUE);
+}
 
 lv_obj_t *ui_page_player_create(lv_obj_t *parent)
 {
-    ui_page_create(&page, parent, "PLAYER STATUS", "01 / 03");
-
-    ui_ring_gauge_create(
-        &health_gauge,
-        page.root,
-        90,
-        64,
-        180,
-        6,
-        "HEALTH");
-
-    ui_mini_card_create(&card_food, page.root, 38, 226, 102, 56, "FOOD");
-    ui_mini_card_create(&card_saturation, page.root, 130, 226, 102, 56, "SATURATION");
-    ui_mini_card_create(&card_level, page.root, 222, 226, 102, 56, "LEVEL");
-
-    coordinate_panel = lv_obj_create(page.root);
-    lv_obj_set_pos(coordinate_panel, 64, 290);
-    lv_obj_set_size(coordinate_panel, 232, 26);
-    ui_apply_panel_style(coordinate_panel);
-    lv_obj_set_style_bg_opa(coordinate_panel, LV_OPA_40, 0);
-    lv_obj_set_style_radius(coordinate_panel, 8, 0);
-
-    coordinate_label = lv_label_create(coordinate_panel);
-    lv_obj_set_pos(coordinate_label, 0, 3);
-    lv_obj_set_size(coordinate_label, 232, 20);
-    ui_apply_label_style(
-        coordinate_label,
-        ui_font_body(),
-        ui_color_blue(),
-        LV_TEXT_ALIGN_CENTER);
-    lv_label_set_long_mode(coordinate_label, LV_LABEL_LONG_CLIP);
-    lv_label_set_text(coordinate_label, "X --  Y --  Z --");
-
-    return page.root;
+    root = hud_page(0, parent, draw_player);
+    level = hud_label(root, 180, 183, ui_font_value(), HUD_GREEN);
+    for (int i = 0; i < 3; i++)
+    {
+        axes[i] = hud_label(root, 99 + 81 * i, 278, ui_font_label(), HUD_BLUE);
+    }
+    return root;
 }
 
 void ui_page_player_update(const mc_data_snapshot_t *data)
 {
-    if (data == NULL)
-    {
-        return;
-    }
-
-    char value[24];
-    char coord_x[24];
-    char coord_y[24];
-    char coord_z[24];
-    char coordinates[96];
-
-    ui_format_i32(value, sizeof(value), &data->health);
-    ui_ring_gauge_update(
-        &health_gauge,
-        value,
-        data->health.valid ? data->health.value : 0,
-        0,
-        20);
-
-    ui_format_i32(value, sizeof(value), &data->food);
-    ui_mini_card_set_value(&card_food, value);
-
-    ui_format_i32(value, sizeof(value), &data->saturation);
-    ui_mini_card_set_value(&card_saturation, value);
-
+    if (!data) return;
+    player = *data;
+    char value[16];
     ui_format_i32(value, sizeof(value), &data->level);
-    ui_mini_card_set_value(&card_level, value);
-
-    ui_format_i32(coord_x, sizeof(coord_x), &data->x);
-    ui_format_i32(coord_y, sizeof(coord_y), &data->y);
-    ui_format_i32(coord_z, sizeof(coord_z), &data->z);
-    snprintf(
-        coordinates,
-        sizeof(coordinates),
-        "X %s   Y %s   Z %s",
-        coord_x,
-        coord_y,
-        coord_z);
-    ui_label_set_text_if_changed(coordinate_label, coordinates);
+    ui_label_set_text_if_changed(level, value);
+    const mc_data_value_t coords[] = {data->x, data->y, data->z};
+    for (int i = 0; i < 3; i++)
+    {
+        ui_format_i32(value, sizeof(value), &coords[i]);
+        lv_label_set_text_fmt(axes[i], "%c\n%s", "XYZ"[i], value);
+    }
+    lv_obj_invalidate(root);
 }
